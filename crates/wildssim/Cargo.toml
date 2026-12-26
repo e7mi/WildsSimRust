@@ -1,0 +1,10 @@
+[package]
+name = "wildssim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+simmodel = { path = "../simmodel" }
+eframe = { version = "0.37", features = ["persistence"] }
+rfd = "0.17"

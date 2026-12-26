@@ -1,0 +1,53 @@
+name: Build
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # The runner defaults to autocrlf=true, which would rewrite the test fixtures.
+      - run: git config --global core.autocrlf input
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release --workspace --all-targets --locked
+      - run: cargo build --release -p wildssim --locked
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wildssim-${{ github.sha }}
+          path: |
+            target/release/wildssim.exe
+            LICENSE
+            THIRD-PARTY-LICENSES.txt
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      # Checkout may leave a lightweight tag, and the notes come from the tag message.
+      - run: git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+      - uses: actions/download-artifact@v8
+        with:
+          name: wildssim-${{ github.sha }}
+          path: dist
+      - run: gh release create "$TAG" dist/target/release/wildssim.exe dist/LICENSE dist/THIRD-PARTY-LICENSES.txt --verify-tag --title "WildsSim Rust $TAG" --notes-from-tag
